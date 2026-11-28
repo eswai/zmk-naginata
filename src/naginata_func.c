@@ -1,4 +1,3 @@
-
 #include <zephyr/device.h>
 #include <zephyr/kernel.h>
 #include <drivers/behavior.h>
@@ -17,795 +16,367 @@ int64_t naginata_get_timestamp(void) { return timestamp; }
 
 user_config_t naginata_config;
 
+static void tap_key(uint32_t kc) {
+    raise_zmk_keycode_state_changed_from_encoded(kc, true, timestamp);
+    raise_zmk_keycode_state_changed_from_encoded(kc, false, timestamp);
+}
+
+// Win/LinuxとMacで異なるショートカットを1行で出し分ける
+static void tap_os_key(uint32_t win_kc, uint32_t mac_kc) {
+    tap_key(naginata_config.os == NG_MACOS ? mac_kc : win_kc);
+}
+
+// 同じキーを指定回数タップする
+static void tap_repeat(uint32_t kc, uint8_t count) {
+    for (uint8_t i = 0; i < count; i++) {
+        tap_key(kc);
+    }
+}
+
+// Shiftを押した状態で指定キーを繰り返しタップする(範囲選択など)
+static void tap_shifted(uint32_t kc, uint8_t count) {
+    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
+    tap_repeat(kc, count);
+    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
+}
+
 // 薙刀式をオン
 void naginata_on(void) {
-    raise_zmk_keycode_state_changed_from_encoded(LANG1, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(LANG1, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(INT4, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(INT4, false, timestamp);
+    tap_os_key(INT4, LANG1);
 }
 
 // 薙刀式をオフ
 void naginata_off(void) {
-    raise_zmk_keycode_state_changed_from_encoded(LANG2, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(LANG2, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(INT5, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(INT5, false, timestamp);
+    tap_os_key(INT5, LANG2);
 }
 
-void nofunc(void) {}
+static uint32_t char_to_keycode(char c) {
+    static const uint32_t alpha[26] = {
+        A, B, C, D, E, F, G, H, I, J, K, L, M,
+        N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    };
+    static const uint32_t digits[10] = {
+        N0, N1, N2, N3, N4, N5, N6, N7, N8, N9,
+    };
 
-void switch_to_hex_input() {
-    switch (naginata_config.os) {
-        case NG_MACOS:
-            raise_zmk_keycode_state_changed_from_encoded(LANG2, true, timestamp);  // 未確定文字を確定する
-            raise_zmk_keycode_state_changed_from_encoded(LANG2, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(LC(F20), true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(LC(F20), false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_WINDOWS:
-            return;
-        case NG_LINUX:
-            return;
-        case NG_IOS:
-            break;
+    if (c >= 'a' && c <= 'z') {
+        return alpha[c - 'a'];
+    }
+    if (c >= 'A' && c <= 'Z') {
+        return alpha[c - 'A'];
+    }
+    if (c >= '0' && c <= '9') {
+        return digits[c - '0'];
+    }
+
+    switch (c) {
+    case ' ':
+        return SPACE;
+    case '-':
+        return MINUS;
+    case ',':
+        return COMMA;
+    case '.':
+        return DOT;
+    case '/':
+        return SLASH;
+    case '\b':
+        return BSPC;
+    case '\n':
+        return ENTER;
+    case '\x7f':
+        return DELETE;
+    default:
+        return 0;
     }
 }
 
-void return_to_kana_input() {
-    switch (naginata_config.os) {
-        case NG_MACOS:
-            raise_zmk_keycode_state_changed_from_encoded(LS(LANG1), true, timestamp);  // 未確定文字を確定する
-            raise_zmk_keycode_state_changed_from_encoded(LS(LANG1), false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(LANG1, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(LANG1, false, timestamp);
-            return;
-        case NG_WINDOWS:
-        case NG_LINUX:
-        case NG_IOS:
-            break;
+static void ng_send_kana(const char *kana) {
+    for (const char *p = kana; *p != '\0'; p++) {
+        uint32_t kc = char_to_keycode(*p);
+        if (kc != 0) {
+            tap_key(kc);
+        }
     }
 }
 
-void press_compose_key() {
+static void press_compose_key(void) {
     switch (naginata_config.os) {
-        case NG_MACOS:
-            raise_zmk_keycode_state_changed_from_encoded(LEFT_ALT, true, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_WINDOWS:
-            raise_zmk_keycode_state_changed_from_encoded(RIGHT_ALT, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(RIGHT_ALT, false, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(U, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(U, false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_LINUX:
-            raise_zmk_keycode_state_changed_from_encoded(LC(LS(U)), true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(LC(LS(U)), false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_IOS:
-            break;
-    }
-}
-
-void release_compose_key() {
-    switch (naginata_config.os) {
-        case NG_MACOS:
-            raise_zmk_keycode_state_changed_from_encoded(LEFT_ALT, false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_WINDOWS:
-            raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_LINUX:
-            raise_zmk_keycode_state_changed_from_encoded(LC(LS(U)), true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(LC(LS(U)), false, timestamp);
-            k_sleep(K_MSEC(50));
-            return;
-        case NG_IOS:
-            break;
-    }
-}
-
-static void input_unicode_hex_internal(int n1, int n2, int n3, int n4, bool newline) {
-    switch (naginata_config.os) {
-        case NG_MACOS:
-            // switch_to_hex_input();
-            press_compose_key();
-            raise_zmk_keycode_state_changed_from_encoded(n1, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n1, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n2, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n2, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n3, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n3, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n4, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n4, false, timestamp);
-            k_sleep(K_MSEC(10));
-            release_compose_key();
-            // return_to_kana_input();
-            return;
-        case NG_WINDOWS:
-        case NG_LINUX:
-            press_compose_key();
-            raise_zmk_keycode_state_changed_from_encoded(n1, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n1, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n2, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n2, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n3, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n3, false, timestamp);
-            k_sleep(K_MSEC(10));
-            raise_zmk_keycode_state_changed_from_encoded(n4, true, timestamp);
-            raise_zmk_keycode_state_changed_from_encoded(n4, false, timestamp);
-            k_sleep(K_MSEC(10));
-            release_compose_key();
-            if (newline) {
-                raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-                raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-            }
-            // return_to_kana_input();
-            return;
-    }
-}
-
-void input_unicode_hex(int n1, int n2, int n3, int n4) {
-    input_unicode_hex_internal(n1, n2, n3, n4, true);
-}
-
-static void input_unicode_hex_no_newline(int n1, int n2, int n3, int n4) {
-    input_unicode_hex_internal(n1, n2, n3, n4, false);
-}
-
-void ng_T() { ng_left(1); }
-
-void ng_Y() { ng_right(1); }
-
-void ng_ST() {
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_left(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ng_SY() {
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_right(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-void ngh_JKQ() { // ^{End}
-    ng_eof();
-}
-
-void ngh_JKW() { // ／{改行}
-    input_unicode_hex(F, F, N0, F);
-}
-
-void ngh_JKE() { // /*ディ*/
-    raise_zmk_keycode_state_changed_from_encoded(D, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(D, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(H, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(H, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(I, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(I, false, timestamp);
-}
-
-void ngh_JKR() { // ^s
-    ng_save();
-}
-
-void ngh_JKT() { // ・
-    raise_zmk_keycode_state_changed_from_encoded(SLASH, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SLASH, false, timestamp);
-}
-
-void ngh_JKA() { // ……{改行}
-    input_unicode_hex(N2, N0, N2, N6);
-    input_unicode_hex(N2, N0, N2, N6);
-}
-
-void ngh_JKS() { // 『{改行}
-    input_unicode_hex(N3, N0, N0, E);
-}
-
-void ngh_JKD() { // ？{改行}
-    // U+FF1F FULLWIDTH QUESTION MARK (input_unicode_hex adds Enter on Win/Linux).
-    input_unicode_hex(F, F, N1, F);
-}
-
-void ngh_JKF() { // 「{改行}
-    input_unicode_hex(N3, N0, N0, C);
-}
-
-void ngh_JKG() { // ({改行}
-    input_unicode_hex(F, F, N0, N8);
-}
-
-void ngh_JKZ() { // ――{改行}
-    input_unicode_hex(N2, N0, N1, N5);
-    input_unicode_hex(N2, N0, N1, N5);
-}
-
-void ngh_JKX() { // 』{改行}
-    input_unicode_hex(N3, N0, N0, F);
-}
-
-void ngh_JKC() { // ！{改行}
-    // U+FF01 FULLWIDTH EXCLAMATION MARK (input_unicode_hex adds Enter on Win/Linux).
-    input_unicode_hex(F, F, N0, N1);
-}
-
-void ngh_JKV() { // 」{改行}
-    input_unicode_hex(N3, N0, N0, D);
-}
-
-void ngh_JKB() { // ){改行}
-    input_unicode_hex(F, F, N0, N9);
-}
-
-void ngh_DFY() { // {Home}
-    ng_home();
-}
-
-void ngh_DFU() { // +{End}{BS}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_end();
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(BSPC, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(BSPC, false, timestamp);
-}
-
-void ngh_DFI() { // {vk1Csc079}
-    ng_saihenkan();
-}
-
-void ngh_DFO() { // {Del}
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-}
-
-void ngh_DFP() { // +{Esc 3}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ESC, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_DFH() { // {Enter}{End}
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    ng_end();
-}
-
-void ngh_DFJ() { // {↑}
-    ng_up(1);
-}
-
-void ngh_DFK() { // +{↑}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_up(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_DFL() { // +{↑ 7}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_up(7);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_DFSCLN() { // ^i
-    ng_katakana();
-}
-
-void ngh_DFN() { // {End}
-    ng_end();
-}
-
-void ngh_DFM() { // {↓}
-    ng_down(1);
-}
-
-void ngh_DFCOMM() { // +{↓}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_down(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_DFDOT() { // +{↓ 7}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_down(7);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_DFSLSH() { // ^u
-    ng_hiragana();
-}
-
-void ngh_MCQ() { // ｜{改行}
-    input_unicode_hex(F, F, N5, C);
-}
-
-void ngh_MCW() { // 　　　×　　　×　　　×{改行 2}
-    // Keep the Unicode characters in one logical string. The compose Enter
-    // used to commit each code point is not a line break; only the final
-    // Enter below is the requested newline on Windows/Linux.
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    input_unicode_hex_no_newline(N0, N0, D, N7);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    input_unicode_hex_no_newline(N0, N0, D, N7);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    input_unicode_hex_no_newline(N0, N0, D, N7);
-    if (naginata_config.os != NG_MACOS) {
-        raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    }
-}
-
-void ngh_MCE() { // {Home}{→}{End}{Del 2}{←}
-    ng_home();
-    ng_right(1);
-    ng_end();
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    ng_left(1);
-}
-
-void ngh_MCR() { // {Home}{改行}{Space 1}{←}
-    ng_home();
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    ng_left(1);
-}
-
-void ngh_MCT() { // ○{改行}
-    input_unicode_hex(N2, N5, C, B);
-}
-
-void ngh_MCA() { // 《{改行}
-    input_unicode_hex(N3, N0, N0, A);
-}
-
-void ngh_MCS() { // 【{改行}
-    input_unicode_hex(N3, N0, N1, N0);
-}
-
-void ngh_MCD() { // {Home}{→}{End}{Del 4}{←}
-    ng_home();
-    ng_right(1);
-    ng_end();
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(DELETE, false, timestamp);
-    ng_left(1);
-}
-
-void ngh_MCF() { // {Home}{改行}{Space 3}{←}
-    ng_home();
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    ng_left(1);
-}
-
-void ngh_MCG() { // {Space 3}
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-}
-
-void ngh_MCZ() { // 》{改行}
-    input_unicode_hex(N3, N0, N0, B);
-}
-
-void ngh_MCX() { // 】{改行}
-    input_unicode_hex(N3, N0, N1, N1);
-}
-
-void ngh_MCC() { // 」{改行}{改行}
-    input_unicode_hex(N3, N0, N0, D);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-}
-
-void ngh_MCV() { // 」{改行}{改行}「{改行}
-    input_unicode_hex(N3, N0, N0, D);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    input_unicode_hex(N3, N0, N0, C);
-}
-
-void ngh_MCB() { // 」{改行}{改行}{Space}
-    input_unicode_hex(N3, N0, N0, D);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(ENTER, false, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, true, timestamp);
-    raise_zmk_keycode_state_changed_from_encoded(SPACE, false, timestamp);
-}
-
-void ngh_CVY() { // +{Home}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_home();
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVU() { // ^x
-    ng_cut();
-}
-
-void ngh_CVI() { // {vk1Csc079}
-    ng_saihenkan();
-}
-
-void ngh_CVO() { // ^v
-    ng_paste();
-}
-
-void ngh_CVP() { // ^z
-    ng_undo();
-}
-
-void ngh_CVH() { // ^c
-    ng_copy();
-}
-
-void ngh_CVJ() { // {←}
-    ng_left(1);
-}
-
-void ngh_CVK() { // {→}
-    ng_right(1);
-}
-
-void ngh_CVL() { // +{← 7}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_left(7);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVSCLN() { // +{→ 7}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_right(7);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVN() { // +{End}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_end();
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVM() { // +{←}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_left(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVCOMM() { // +{→}
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_right(1);
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVDOT() { // {End}+{Home}
-    ng_end();
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
-    ng_home();
-    raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
-}
-
-void ngh_CVSLSH() { // ^y
-    ng_redo();
-}
-
-void ng_cut() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(X), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(X), false, timestamp);
-        break;
     case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(X), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LG(X), false, timestamp);
+        raise_zmk_keycode_state_changed_from_encoded(LEFT_ALT, true, timestamp);
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_WINDOWS:
+        tap_key(RIGHT_ALT);
+        tap_key(U);
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_LINUX:
+        tap_key(LC(LS(U)));
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_IOS:
         break;
     }
 }
 
-void ng_copy() {
+static void release_compose_key(void) {
     switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(C), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(C), false, timestamp);
-        break;
     case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(C), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LG(C), false, timestamp);
+        raise_zmk_keycode_state_changed_from_encoded(LEFT_ALT, false, timestamp);
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_WINDOWS:
+        tap_key(ENTER);
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_LINUX:
+        tap_key(LC(LS(U)));
+        k_sleep(K_MSEC(50));
+        return;
+    case NG_IOS:
         break;
     }
 }
 
-void ng_paste() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(V), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(V), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(V), true, timestamp);
+static void input_unicode_hex_internal(uint32_t n1, uint32_t n2, uint32_t n3, uint32_t n4,
+                                       bool newline) {
+    if (naginata_config.os == NG_IOS) {
+        return;
+    }
+
+    press_compose_key();
+    tap_key(n1);
+    k_sleep(K_MSEC(10));
+    tap_key(n2);
+    k_sleep(K_MSEC(10));
+    tap_key(n3);
+    k_sleep(K_MSEC(10));
+    tap_key(n4);
+    k_sleep(K_MSEC(10));
+    release_compose_key();
+
+    if (newline && naginata_config.os != NG_MACOS) {
+        tap_key(ENTER);
+    }
+}
+
+static void ng_send_unicode_hex(const char *hex4, bool newline) {
+    uint32_t n1 = char_to_keycode(hex4[0]);
+    uint32_t n2 = char_to_keycode(hex4[1]);
+    uint32_t n3 = char_to_keycode(hex4[2]);
+    uint32_t n4 = char_to_keycode(hex4[3]);
+    input_unicode_hex_internal(n1, n2, n3, n4, newline);
+}
+
+static void ng_home(void) {
+    tap_os_key(HOME, LC(A));
+}
+
+static void ng_end(void) {
+    tap_os_key(END, LC(E));
+}
+
+static void ng_paste(void) {
+    if (naginata_config.os == NG_MACOS) {
+        raise_zmk_keycode_state_changed_from_encoded(LGUI, true, timestamp);
         k_sleep(K_MSEC(100));
-        raise_zmk_keycode_state_changed_from_encoded(LG(V), false, timestamp);
+        tap_key(V);
         k_sleep(K_MSEC(100));
+        raise_zmk_keycode_state_changed_from_encoded(LGUI, false, timestamp);
+        k_sleep(K_MSEC(100));
+    } else {
+        tap_key(LC(V));
+    }
+}
+
+static void ng_saihenkan(void) {
+    if (naginata_config.os == NG_MACOS) {
+        tap_key(LANG1);
+        tap_key(LANG1);
+    } else {
+        tap_key(INT4);
+    }
+}
+
+// 辞書アクションの実行
+void ng_exec_action(uint8_t action, const char *kana) {
+    switch (action) {
+    case ACT_KANA:
+        ng_send_kana(kana);
         break;
-    }
-}
-
-void ng_up(uint8_t c) {
-    for (uint8_t i = 0; i < c; i++) {
-        raise_zmk_keycode_state_changed_from_encoded(UP, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(UP, false, timestamp);
-    }
-}
-
-void ng_down(uint8_t c) {
-    for (uint8_t i = 0; i < c; i++) {
-        raise_zmk_keycode_state_changed_from_encoded(DOWN, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(DOWN, false, timestamp);
-    }
-}
-
-void ng_left(uint8_t c) {
-    for (uint8_t i = 0; i < c; i++) {
-        raise_zmk_keycode_state_changed_from_encoded(LEFT, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LEFT, false, timestamp);
-    }
-}
-
-void ng_right(uint8_t c) {
-    for (uint8_t i = 0; i < c; i++) {
-        raise_zmk_keycode_state_changed_from_encoded(RIGHT, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(RIGHT, false, timestamp);
-    }
-}
-
-void ng_next_row() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        if (naginata_config.tategaki) {
-            ng_left(1);
-        } else{
-            ng_down(1);
+    case ACT_UC:
+        ng_send_unicode_hex(kana, true);
+        break;
+    case ACT_NG_ON:
+        naginata_on();
+        break;
+    case ACT_NG_OFF:
+        naginata_off();
+        break;
+    case ACT_LEFT:
+        tap_key(LEFT);
+        break;
+    case ACT_RIGHT:
+        tap_key(RIGHT);
+        break;
+    case ACT_UP:
+        tap_key(UP);
+        break;
+    case ACT_DOWN:
+        tap_key(DOWN);
+        break;
+    case ACT_S_LEFT:
+        tap_shifted(LEFT, 1);
+        break;
+    case ACT_S_RIGHT:
+        tap_shifted(RIGHT, 1);
+        break;
+    case ACT_S_UP:
+        tap_shifted(UP, 1);
+        break;
+    case ACT_S_DOWN:
+        tap_shifted(DOWN, 1);
+        break;
+    case ACT_S_LEFT7:
+        tap_shifted(LEFT, 7);
+        break;
+    case ACT_S_RIGHT7:
+        tap_shifted(RIGHT, 7);
+        break;
+    case ACT_S_UP7:
+        tap_shifted(UP, 7);
+        break;
+    case ACT_S_DOWN7:
+        tap_shifted(DOWN, 7);
+        break;
+    case ACT_HOME:
+        ng_home();
+        break;
+    case ACT_END:
+        ng_end();
+        break;
+    case ACT_S_HOME:
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
+        ng_home();
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
+        break;
+    case ACT_S_END:
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
+        ng_end();
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
+        break;
+    case ACT_SELECT_LINE:
+        ng_end();
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
+        ng_home();
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
+        break;
+    case ACT_DEL_TO_END:
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, true, timestamp);
+        ng_end();
+        raise_zmk_keycode_state_changed_from_encoded(LSHIFT, false, timestamp);
+        tap_key(BSPC);
+        break;
+    case ACT_ENT_END:
+        tap_key(ENTER);
+        ng_end();
+        break;
+    case ACT_S_ESC3:
+        tap_shifted(ESC, 3);
+        break;
+    case ACT_CUT:
+        tap_os_key(LC(X), LG(X));
+        break;
+    case ACT_COPY:
+        tap_os_key(LC(C), LG(C));
+        break;
+    case ACT_PASTE:
+        ng_paste();
+        break;
+    case ACT_UNDO:
+        tap_os_key(LC(Z), LG(Z));
+        break;
+    case ACT_REDO:
+        tap_os_key(LC(Y), LS(LG(Z)));
+        break;
+    case ACT_SAVE:
+        tap_os_key(LC(S), LG(S));
+        break;
+    case ACT_KATAKANA:
+        tap_os_key(LC(I), LC(K));
+        break;
+    case ACT_HIRAGANA:
+        tap_os_key(LC(U), LC(J));
+        break;
+    case ACT_SAIHENKAN:
+        ng_saihenkan();
+        break;
+    case ACT_EOF:
+        tap_os_key(LC(END), LG(DOWN));
+        break;
+    case ACT_ELLIPSIS:
+        ng_send_unicode_hex("2026", false);
+        ng_send_unicode_hex("2026", true);
+        break;
+    case ACT_DASH:
+        ng_send_unicode_hex("2015", false);
+        ng_send_unicode_hex("2015", true);
+        break;
+    case ACT_MCW:
+        // 空白文字はスペースキーで入力。UNICODEで送るとキー入力過多で途中で止まる。
+        tap_repeat(SPACE, 3);
+        ng_send_unicode_hex("00D7", false);
+        tap_repeat(SPACE, 3);
+        ng_send_unicode_hex("00D7", false);
+        tap_repeat(SPACE, 3);
+        ng_send_unicode_hex("00D7", false);
+        if (naginata_config.os != NG_MACOS) {
+            tap_key(ENTER);
         }
         break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(N), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(N), false, timestamp);
+    case ACT_MCE:
+        ng_home();
+        tap_key(RIGHT);
+        ng_end();
+        tap_repeat(DELETE, 2);
+        tap_key(LEFT);
         break;
-    }
-}
-
-void ng_prev_row() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        if (naginata_config.tategaki) {
-            ng_right(1);
-        } else {
-            ng_up(1);
-        }
+    case ACT_MCR:
+        ng_home();
+        tap_key(ENTER);
+        tap_key(SPACE);
+        tap_key(LEFT);
         break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(P), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(P), false, timestamp);
+    case ACT_MCD:
+        ng_home();
+        tap_key(RIGHT);
+        ng_end();
+        tap_repeat(DELETE, 4);
+        tap_key(LEFT);
         break;
-    }
-}
-
-void ng_next_char() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        if (naginata_config.tategaki) {
-            ng_down(1);
-        } else {
-            ng_right(1);
-        }
+    case ACT_MCF:
+        ng_home();
+        tap_key(ENTER);
+        tap_repeat(SPACE, 3);
+        tap_key(LEFT);
         break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(F), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(F), false, timestamp);
+    case ACT_MCG:
+        tap_repeat(SPACE, 3);
         break;
-    }
-}
-
-void ng_prev_char() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        if (naginata_config.tategaki) {
-            ng_up(1);
-        } else {
-            ng_left(1);
-        }
+    case ACT_MCC:
+        ng_send_unicode_hex("300D", true);
+        tap_key(ENTER);
         break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(B), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(B), false, timestamp);
+    case ACT_MCV:
+        ng_send_unicode_hex("300D", true);
+        tap_key(ENTER);
+        ng_send_unicode_hex("300C", true);
         break;
-    }
-}
-
-void ng_home() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(HOME, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(HOME, false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(A), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(A), false, timestamp);
-        break;
-    }
-}
-
-void ng_end() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(END, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(END, false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(E), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(E), false, timestamp);
-        break;
-    }
-}
-
-void ng_katakana() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(I), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(I), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(K), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(K), false, timestamp);
-        break;
-    }
-}
-
-void ng_save() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(S), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(S), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(S), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LG(S), false, timestamp);
-        break;
-    }
-}
-
-void ng_hiragana() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(U), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(U), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LC(J), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(J), false, timestamp);
-        break;
-    }
-}
-
-void ng_redo() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(Y), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(Y), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LS(LG((S))), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LS(LG((S))), false, timestamp);
-        break;
-    }
-}
-
-void ng_undo() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(Z), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(Z), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(Z), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LG(Z), false, timestamp);
-        break;
-    }
-}
-
-void ng_saihenkan() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(INT4, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(INT4, false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LANG1, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LANG1, false, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LANG1, true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LANG1, false, timestamp);
-        break;
-    }
-}
-
-void ng_eof() {
-    switch (naginata_config.os) {
-    case NG_WINDOWS:
-    case NG_LINUX:
-        raise_zmk_keycode_state_changed_from_encoded(LC(END), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LC(END), false, timestamp);
-        break;
-    case NG_MACOS:
-        raise_zmk_keycode_state_changed_from_encoded(LG(DOWN), true, timestamp);
-        raise_zmk_keycode_state_changed_from_encoded(LG(DOWN), false, timestamp);
+    case ACT_MCB:
+        ng_send_unicode_hex("300D", true);
+        tap_key(ENTER);
+        tap_key(SPACE);
         break;
     }
 }

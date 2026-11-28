@@ -1,98 +1,59 @@
 #pragma once
+
+#include <stdint.h>
 #include <zmk_naginata/naginata_config.h>
 
-void naginata_on(void);
-void naginata_off(void);
+// 辞書アクション種別
+typedef enum {
+    ACT_KANA = 0,    // kana文字列をキーコード列として送出
+    ACT_UC,          // kana文字列(4桁16進Unicode)をUnicode送出
+    ACT_NG_ON,       // 薙刀式オン
+    ACT_NG_OFF,      // 薙刀式オフ
+    ACT_LEFT,        // ←
+    ACT_RIGHT,       // →
+    ACT_UP,          // ↑
+    ACT_DOWN,        // ↓
+    ACT_S_LEFT,      // +{←}
+    ACT_S_RIGHT,     // +{→}
+    ACT_S_UP,        // +{↑}
+    ACT_S_DOWN,      // +{↓}
+    ACT_S_LEFT7,     // +{← 7}
+    ACT_S_RIGHT7,    // +{→ 7}
+    ACT_S_UP7,       // +{↑ 7}
+    ACT_S_DOWN7,     // +{↓ 7}
+    ACT_HOME,        // Home
+    ACT_END,         // End
+    ACT_S_HOME,      // +{Home}
+    ACT_S_END,       // +{End}
+    ACT_SELECT_LINE, // {End}+{Home}
+    ACT_DEL_TO_END,  // +{End}{BS}
+    ACT_ENT_END,     // {Enter}{End}
+    ACT_S_ESC3,      // +{Esc 3}
+    ACT_CUT,         // ^x / ⌘x
+    ACT_COPY,        // ^c / ⌘c
+    ACT_PASTE,       // ^v / ⌘v
+    ACT_UNDO,        // ^z / ⌘z
+    ACT_REDO,        // ^y / ⇧⌘z
+    ACT_SAVE,        // ^s / ⌘s
+    ACT_KATAKANA,    // ^i / ^k
+    ACT_HIRAGANA,    // ^u / ^j
+    ACT_SAIHENKAN,   // 再変換
+    ACT_EOF,         // ^{End} / ⌘↓
+    ACT_ELLIPSIS,    // ……
+    ACT_DASH,        // ――
+    ACT_MCW,         // 　　　×　　　×　　　×{改行}
+    ACT_MCE,         // {Home}{→}{End}{Del 2}{←}
+    ACT_MCR,         // {Home}{改行}{Space 1}{←}
+    ACT_MCD,         // {Home}{→}{End}{Del 4}{←}
+    ACT_MCF,         // {Home}{改行}{Space 3}{←}
+    ACT_MCG,         // {Space 3}
+    ACT_MCC,         // 」{改行}
+    ACT_MCV,         // 」{改行}「
+    ACT_MCB,         // 」{改行}{Space}
+} ng_action_t;
+
 void naginata_set_timestamp(int64_t ts);
 int64_t naginata_get_timestamp(void);
-void nofunc(void);
-void switch_to_hex_input(void);
-void return_to_kana_input(void);
-void press_compose_key(void);
-void release_compose_key(void);
-void input_unicode_hex(int, int, int, int);
-
-void ng_T(void);
-void ng_Y(void);
-void ng_ST(void);
-void ng_SY(void);
-void ngh_JKQ(void);
-void ngh_JKW(void);
-void ngh_JKE(void);
-void ngh_JKR(void);
-void ngh_JKT(void);
-void ngh_JKA(void);
-void ngh_JKS(void);
-void ngh_JKD(void);
-void ngh_JKF(void);
-void ngh_JKG(void);
-void ngh_JKZ(void);
-void ngh_JKX(void);
-void ngh_JKC(void);
-void ngh_JKV(void);
-void ngh_JKB(void);
-void ngh_DFY(void);
-void ngh_DFU(void);
-void ngh_DFI(void);
-void ngh_DFO(void);
-void ngh_DFP(void);
-void ngh_DFH(void);
-void ngh_DFJ(void);
-void ngh_DFK(void);
-void ngh_DFL(void);
-void ngh_DFSCLN(void);
-void ngh_DFN(void);
-void ngh_DFM(void);
-void ngh_DFCOMM(void);
-void ngh_DFDOT(void);
-void ngh_DFSLSH(void);
-void ngh_MCQ(void);
-void ngh_MCW(void);
-void ngh_MCE(void);
-void ngh_MCR(void);
-void ngh_MCT(void);
-void ngh_MCA(void);
-void ngh_MCS(void);
-void ngh_MCD(void);
-void ngh_MCF(void);
-void ngh_MCG(void);
-void ngh_MCZ(void);
-void ngh_MCX(void);
-void ngh_MCC(void);
-void ngh_MCV(void);
-void ngh_MCB(void);
-void ngh_CVY(void);
-void ngh_CVU(void);
-void ngh_CVI(void);
-void ngh_CVO(void);
-void ngh_CVP(void);
-void ngh_CVH(void);
-void ngh_CVJ(void);
-void ngh_CVK(void);
-void ngh_CVL(void);
-void ngh_CVSCLN(void);
-void ngh_CVN(void);
-void ngh_CVM(void);
-void ngh_CVCOMM(void);
-void ngh_CVDOT(void);
-void ngh_CVSLSH(void);
-void ng_cut(void);
-void ng_copy(void);
-void ng_paste(void);
-void ng_up(uint8_t);
-void ng_down(uint8_t);
-void ng_left(uint8_t);
-void ng_right(uint8_t);
-void ng_next_row(void);
-void ng_prev_row(void);
-void ng_next_char(void);
-void ng_prev_char(void);
-void ng_home(void);
-void ng_end(void);
-void ng_katakana(void);
-void ng_save(void);
-void ng_hiragana(void);
-void ng_redo(void);
-void ng_undo(void);
-void ng_saihenkan(void);
-void ng_eof(void);
+void naginata_on(void);
+void naginata_off(void);
+void ng_exec_action(uint8_t action, const char *kana);
