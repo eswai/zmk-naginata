@@ -15,6 +15,7 @@
 #include <zmk/event_manager.h>
 #include <zmk/events/keycode_state_changed.h>
 #include <zmk/behavior.h>
+#include <dt-bindings/zmk/keys.h>
 
 #include <zmk_naginata/naginata_func.h>
 
